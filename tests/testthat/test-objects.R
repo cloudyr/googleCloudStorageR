@@ -72,3 +72,63 @@ test_that("Custom error class [online]", {
   expect_false(err2)
   
 })
+
+test_that("gcs_get_object handles curly braces in object names and paths", {
+  captured_path_args <- NULL
+
+  local_mocked_bindings(
+    gar_api_generator = function(baseURI,
+                                 http_header = "GET",
+                                 path_args = NULL,
+                                 pars_args = NULL,
+                                 customConfig = NULL,
+                                 ...) {
+      captured_path_args <<- path_args
+      function() {
+        list(content = list(kind = "storage#object", name = path_args$o))
+      }
+    }
+  )
+
+  obj_name <- "something-something-{ec548a47-cc1c-497b-abcd-1234567890ab}.json"
+  expected_encoded <- URLencode(obj_name, reserved = TRUE)
+
+  res <- gcs_get_object(obj_name, bucket = "test-bucket", parseObject = FALSE)
+  expect_equal(captured_path_args$o, expected_encoded)
+  expect_equal(res$content$name, expected_encoded)
+
+  parsed_res <- gcs_get_object(
+    obj_name,
+    bucket = "test-bucket",
+    parseFunction = function(x) list(name = x$content$name)
+  )
+  expect_equal(parsed_res$name, expected_encoded)
+
+  gs_url <- paste0("gs://test-bucket/", obj_name)
+  gs_res <- gcs_get_object(gs_url, parseObject = FALSE)
+  expect_equal(captured_path_args$b, "test-bucket")
+  expect_equal(gs_res$content$name, expected_encoded)
+
+  meta_res <- gcs_get_object(obj_name, bucket = "test-bucket", meta = TRUE)
+  expect_s3_class(meta_res, "gcs_objectmeta")
+
+  tmp_dir <- tempfile("brace-{dir}-")
+  dir.create(tmp_dir)
+  on.exit(unlink(tmp_dir, recursive = TRUE), add = TRUE)
+  tmp_file <- file.path(tmp_dir, "out.json")
+  writeLines("{}", tmp_file)
+
+  expect_true(
+    gcs_get_object(obj_name, bucket = "test-bucket", saveToDisk = tmp_file, overwrite = TRUE)
+  )
+
+  old_opts <- options(cli.dynamic = FALSE, cli.unicode = FALSE)
+  on.exit(options(old_opts), add = TRUE)
+  expr_name <- "prefix-{1 + 1}.json"
+  msgs <- capture_messages(
+    gcs_get_object(expr_name, bucket = "test-bucket", parseObject = FALSE)
+  )
+  msg_text <- paste(msgs, collapse = "\n")
+  expect_match(msg_text, "prefix-{1 + 1}.json", fixed = TRUE)
+  expect_false(grepl("prefix-2.json", msg_text, fixed = TRUE))
+})
