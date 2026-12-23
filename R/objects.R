@@ -255,7 +255,9 @@ gcs_get_object <- function(object_name,
     customConfig <- NULL
   }
   
-  cli::cli_process_start(paste("Downloading", URLdecode(object_name)))
+  decoded_name <- URLdecode(object_name)
+
+  cli::cli_process_start("Downloading {decoded_name}")
   
   pars_args <- list(alt = alt,
                     generation = generation,
@@ -271,17 +273,17 @@ gcs_get_object <- function(object_name,
   req <- ob()
 
   if(meta){
-    cli::cli_process_done(
-      msg_done = paste("Metadata for",URLdecode(object_name)))
+    cli::cli_process_done(msg_done = "Metadata for {decoded_name}")
     return(structure(req$content, class = "gcs_objectmeta"))
   }
   
   if(!is.null(saveToDisk)){
     
-    msg <- paste("Saved", URLdecode(object_name), "to", saveToDisk,
-                 " (",format_object_size(file.size(saveToDisk), "auto"),")")
+    object_size <- format_object_size(file.size(saveToDisk), "auto")
     
-    cli::cli_process_done(msg_done = msg)
+    cli::cli_process_done(
+      msg_done = "Saved {decoded_name} to {saveToDisk} ({object_size})"
+    )
     
     return(TRUE)
     
@@ -300,10 +302,10 @@ gcs_get_object <- function(object_name,
       })
   }
   
-  cli::cli_process_done(msg_done = paste("Downloaded and parsed",
-                                         URLdecode(object_name),
-                                         "into R object of class:", 
-                                         paste(class(out), collapse = ", ")))
+  out_class <- paste(class(out), collapse = ", ")
+  cli::cli_process_done(
+    msg_done = "Downloaded and parsed {decoded_name} into R object of class: {out_class}"
+  )
   
   out
   
